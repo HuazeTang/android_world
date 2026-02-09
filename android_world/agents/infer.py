@@ -250,6 +250,8 @@ class Gpt4Wrapper(LlmWrapper, MultimodalLlmWrapper):
     max_retry: Max number of retries when some error happens.
     temperature: The temperature parameter in LLM to control result stability.
     model: GPT model to use based on if it is multimodal.
+    max_tokens: Max completion tokens per request. Reduce for small-context
+      models (e.g. 16384) so input + max_tokens does not exceed context limit.
   """
 
   RETRY_WAITING_SECONDS = 20
@@ -259,16 +261,21 @@ class Gpt4Wrapper(LlmWrapper, MultimodalLlmWrapper):
       model_name: str,
       max_retry: int = 3,
       temperature: float = 0.0,
+      max_tokens: int = 1000,
   ):
     if 'OPENAI_API_KEY' not in os.environ:
       raise RuntimeError('OpenAI API key not set.')
     self.openai_api_key = os.environ['OPENAI_API_KEY']
+    self.openai_base_url = os.environ.get(
+        'OPENAI_BASE_URL', 'https://api.openai.com/v1'
+    ).rstrip('/')
     if max_retry <= 0:
       max_retry = 3
       print('Max_retry must be positive. Reset it to 3')
     self.max_retry = min(max_retry, 5)
     self.temperature = temperature
     self.model = model_name
+    self.max_tokens = max_tokens
 
   @classmethod
   def encode_image(cls, image: np.ndarray) -> str:
@@ -297,7 +304,7 @@ class Gpt4Wrapper(LlmWrapper, MultimodalLlmWrapper):
                 {'type': 'text', 'text': text_prompt},
             ],
         }],
-        'max_tokens': 1000,
+        'max_tokens': self.max_tokens,
     }
 
     # Gpt-4v supports multiple images, just need to insert them in the content
@@ -310,29 +317,38 @@ class Gpt4Wrapper(LlmWrapper, MultimodalLlmWrapper):
           },
       })
 
+    def _error_message(response: requests.Response) -> str:
+      """Return full error for debugging: status code + raw response body."""
+      body = (response.text or '').strip()
+      if body:
+        return f'HTTP {response.status_code}: {body}'
+      return f'HTTP {response.status_code}'
+
     counter = self.max_retry
     wait_seconds = self.RETRY_WAITING_SECONDS
     while counter > 0:
       try:
         response = requests.post(
-            'https://api.openai.com/v1/chat/completions',
+            f'{self.openai_base_url}/chat/completions',
             headers=headers,
             json=payload,
         )
-        if response.ok and 'choices' in response.json():
-          return (
-              response.json()['choices'][0]['message']['content'],
-              None,
-              response,
-          )
+        if response.ok:
+          data = response.json()
+          if 'choices' in data and data['choices']:
+            return (
+                data['choices'][0]['message']['content'],
+                None,
+                response,
+            )
         print(
-            'Error calling OpenAI API with error message: '
-            + response.json()['error']['message']
+            'Error calling API: '
+            + _error_message(response)
         )
+        print()
         time.sleep(wait_seconds)
         wait_seconds *= 2
       except Exception as e:  # pylint: disable=broad-exception-caught
-        # Want to catch all exceptions happened during LLM calls.
         time.sleep(wait_seconds)
         wait_seconds *= 2
         counter -= 1

@@ -250,40 +250,81 @@ def encode_image_for_html(image: np.ndarray) -> str:
   ).decode('utf-8')
 
 
+def _parse_plain_action_to_json(action_str: str) -> Optional[str]:
+  """Parse non-JSON action formats like 'CLICK point:91,25' into JSON string."""
+  action_str = action_str.strip()
+  # e.g. "CLICK point:91,25" or "action:CLICK\tpoint:91,25"
+  m = re.search(
+      r'(?:action\s*:\s*)?(CLICK|SCROLL|SWIPE|INPUT_TEXT|DOUBLE_TAP|LONG_PRESS|NAVIGATE_BACK|NAVIGATE_HOME|OPEN_APP|STATUS|WAIT)\s+point\s*:\s*(\d+)\s*,\s*(\d+)',
+      action_str,
+      re.IGNORECASE,
+  )
+  if m:
+    act_type = m.group(1).lower()
+    if act_type == 'click':
+      return json.dumps({'action_type': 'click', 'x': int(m.group(2)), 'y': int(m.group(3))})
+    if act_type == 'scroll':
+      return json.dumps({'action_type': 'scroll', 'x': int(m.group(2)), 'y': int(m.group(3))})
+    if act_type == 'swipe':
+      return json.dumps({'action_type': 'swipe', 'x': int(m.group(2)), 'y': int(m.group(3))})
+    return json.dumps({'action_type': act_type, 'x': int(m.group(2)), 'y': int(m.group(3))})
+  # e.g. "action:NAVIGATE_BACK" or "NAVIGATE_HOME"
+  m = re.search(
+      r'(?:action\s*:\s*)?(NAVIGATE_BACK|NAVIGATE_HOME|STATUS|WAIT)\s*$',
+      action_str,
+      re.IGNORECASE,
+  )
+  if m:
+    return json.dumps({'action_type': m.group(1).lower()})
+  return None
+
+
 def parse_reason_action_output(
     raw_reason_action_output: str,
 ) -> tuple[Optional[str], Optional[str]]:
   r"""Parses llm action reason output.
 
-  Args:
-    raw_reason_action_output: Raw string output that supposes to have the format
-      'Reason: xxx\nAction:xxx'.
-
-  Returns:
-    If parsing successfully, returns reason and action.
+  Supports:
+    - 'Reason: xxx\nAction: {...}' (JSON action)
+    - 'Reason: xxx\naction: CLICK point:91,25' (case-insensitive, plain format)
   """
+  # Case-insensitive match so "action:" is accepted
   reason_result = re.search(
-      r'Reason:(.*)Action:', raw_reason_action_output, flags=re.DOTALL
+      r'Reason\s*:\s*(.*?)\s*Action\s*:',
+      raw_reason_action_output,
+      flags=re.DOTALL | re.IGNORECASE,
   )
   reason = reason_result.group(1).strip() if reason_result else None
   action_result = re.search(
-      r'Action:(.*)', raw_reason_action_output, flags=re.DOTALL
+      r'Action\s*:\s*(.*)',
+      raw_reason_action_output,
+      flags=re.DOTALL | re.IGNORECASE,
   )
   action = action_result.group(1).strip() if action_result else None
   if action:
-    extracted = extract_json(action)
+    extracted = extract_json(action, log_no_match=False)
     if extracted is not None:
       action = json.dumps(extracted)
+    else:
+      plain = _parse_plain_action_to_json(action)
+      if plain is not None:
+        action = plain
+      else:
+        print(f'No JSON match and plain parse failed for action: {action[:80]}')
 
   return reason, action
 
 
-def extract_json(s: str) -> Optional[dict[str, Any]]:
+def extract_json(
+    s: str, *, log_no_match: bool = True
+) -> Optional[dict[str, Any]]:
   """Extracts JSON from string.
 
   Args:
     s: A string with a JSON in it. E.g., "{'hello': 'world'}" or from CoT:
       "let's think step-by-step, ..., {'hello': 'world'}".
+    log_no_match: If True, print "No JSON match in ..." when no {...} found.
+      Set False when caller will try plain format (e.g. CLICK point:x,y) next.
 
   Returns:
     JSON object.
@@ -297,7 +338,8 @@ def extract_json(s: str) -> Optional[dict[str, Any]]:
       print(f'Cannot extract JSON, skipping due to error {error}')
       return None
   else:
-    print(f'No JSON match in {s}')
+    if log_no_match:
+      print(f'No JSON match in {s}')
     return None
 
 

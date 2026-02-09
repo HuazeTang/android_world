@@ -51,9 +51,8 @@ class AudioRecorderRecordAudio(_AudioRecorder):
       )
     except RuntimeError as exc:
       raise RuntimeError(
-          "Failed to inspect recordings directory,"
-          " {device_constants.AUDIORECORDER_DATA}, for Audio Recorder task."
-          " Check to make sure Audio Recorder app is correctly installed."
+          f"Failed to inspect recordings directory, {device_constants.AUDIORECORDER_DATA},"
+          " for Audio Recorder task. Check to make sure Audio Recorder app is correctly installed."
       ) from exc
 
   def is_successful(self, env: interface.AsyncEnv) -> float:
