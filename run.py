@@ -23,6 +23,11 @@ command-line flags.
 from collections.abc import Sequence
 import os
 
+from android_world.utils import env_utils
+
+env_utils.load_dotenv()
+env_utils.suppress_grpc_console_logs()
+
 from absl import app
 from absl import flags
 from absl import logging
@@ -40,9 +45,6 @@ from android_world.env import env_launcher
 from android_world.env import interface
 
 logging.set_verbosity(logging.WARNING)
-
-os.environ['GRPC_VERBOSITY'] = 'ERROR'  # Only show errors
-os.environ['GRPC_TRACE'] = 'none'  # Disable tracing
 
 
 def _find_adb_directory() -> str:

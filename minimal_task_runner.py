@@ -24,6 +24,11 @@ import os
 import random
 from typing import Type
 
+from android_world.utils import env_utils
+
+env_utils.load_dotenv()
+env_utils.suppress_grpc_console_logs()
+
 from absl import app
 from absl import flags
 from absl import logging
@@ -35,8 +40,8 @@ from android_world.task_evals import task_eval
 
 logging.set_verbosity(logging.WARNING)
 
-os.environ['GRPC_VERBOSITY'] = 'ERROR'  # Only show errors
-os.environ['GRPC_TRACE'] = 'none'  # Disable tracing
+# os.environ['GRPC_VERBOSITY'] = 'ERROR'  # Only show errors
+# os.environ['GRPC_TRACE'] = 'none'  # Disable tracing
 
 
 def _find_adb_directory() -> str:
