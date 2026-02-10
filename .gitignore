@@ -29,3 +29,4 @@ test_state.py
 # Docs & logs
 *.md
 /logs
+/tmp_files

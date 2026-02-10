@@ -115,7 +115,10 @@ flags.DEFINE_string(
     'policy_model', '',
     'Policy LLM model name (e.g. gpt-4-turbo-2024-04-09). If set, use this model with current OPENAI_* env; else use GELAB_* from .env.',
 )
-flags.DEFINE_string('verifier_model', '', 'Verifier model (beam/lookahead); empty = no verifier.')
+flags.DEFINE_string(
+    'verifier_model', '',
+    'Verifier model for scoring (best_of_n / beam / lookahead). e.g. qwen-vl-max; empty = use policy model.',
+)
 flags.DEFINE_integer(
     'max_tokens', 1000,
     'Max completion tokens per LLM call. Reduce (e.g. 300) if model context is 16k and input is large.',
@@ -160,6 +163,7 @@ def _run_one(
         llm=policy_llm,
         n=n,
         generation_temperature=temp,
+        verifier_llm=verifier_llm,
     )
   elif agent_kind == 'beam':
     if total_beams is None or beam_width is None:

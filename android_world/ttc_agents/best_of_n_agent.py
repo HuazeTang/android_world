@@ -52,10 +52,12 @@ class BestOfNAgent(m3a.M3A):
       wait_after_action_seconds: float = 2.0,
       n: int = 3,
       generation_temperature: float = 0.7,
+      verifier_llm: Optional[infer.MultimodalLlmWrapper] = None,
   ):
     super().__init__(env, llm, name, wait_after_action_seconds)
     self.n = n
     self.generation_temperature = generation_temperature
+    self.verifier_llm = verifier_llm  # If set, use for scoring; else use self.llm
 
   def _parse_verifier_score(self, text: str) -> float:
     """Extracts score from verifier output."""
@@ -226,11 +228,12 @@ class BestOfNAgent(m3a.M3A):
             reason=cand['reason']
         )
         
-        # Call LLM for verification (usually with low temp, which is restored now)
+        # Call LLM for verification (verifier_llm if provided, else policy llm)
+        verifier = self.verifier_llm if self.verifier_llm is not None else self.llm
         try:
-            v_out, _, _ = self.llm.predict_mm(
+            v_out, _, _ = verifier.predict_mm(
                 verifier_prompt,
-                [before_screenshot] # Verifier sees the SOM screenshot
+                [before_screenshot],  # Verifier sees the SOM screenshot
             )
             score = self._parse_verifier_score(v_out)
             logging.info(f"Verifier score for action '{action_str}': {score}")
